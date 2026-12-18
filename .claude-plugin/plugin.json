@@ -1,0 +1,7 @@
+{
+  "name": "ascent-mcp",
+  "version": "0.1.0",
+  "description": "Ascent 图片 / 视频 / 音频生成：MCP 工具 + 使用规范 Skill",
+  "author": { "name": "junsondt" },
+  "keywords": ["ascent", "video", "image", "audio", "tts", "mcp"]
+}

@@ -1,0 +1,33 @@
+{
+  "name": "ascent-mcp",
+  "version": "0.1.0",
+  "description": "MCP server, Claude Code plugin and OpenAPI spec for the Ascent image / video / audio generation API",
+  "type": "module",
+  "bin": {
+    "ascent-mcp": "dist/ascent-mcp.mjs"
+  },
+  "files": [
+    "dist/ascent-mcp.mjs"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --platform=node --format=esm --target=node18 --outfile=dist/ascent-mcp.mjs --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\"",
+    "start": "node dist/ascent-mcp.mjs",
+    "test": "node test/run-mock-test.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "ascent",
+    "video-generation",
+    "image-generation",
+    "tts",
+    "claude-code-plugin"
+  ],
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "esbuild": "^0.28.2",
+    "zod": "^4.6.7"
+  }
+}

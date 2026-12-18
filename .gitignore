@@ -1,0 +1,5 @@
+node_modules/
+ascent-outputs/
+*.part
+.env
+.env.*

@@ -1,0 +1,458 @@
+openapi: 3.0.1
+info:
+  title: Ascent Generation API
+  version: 0.1.0
+  description: >
+    Ascent 图片 / 视频 / 音频生成（异步）。流程：listModels 选模型 → getQuote 报价并让用户确认 →
+    createTask 提交（付费）→ getTask 轮询直到 SUCCESS / FAILED → getContent 取下载链接。
+    参考素材使用公网 HTTP(S) URL。提交时带 Idempotency-Key（UUID）；结果不确定时用同一个键和相同参数重试，
+    不要换新键重复提交。
+servers:
+  - url: https://api-generate.creator.ascent-ai.cn/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /models:
+    get:
+      operationId: listModels
+      summary: 查询可用模型及参数能力
+      description: 返回模型数组。请求用 model 字段；durations、ratios、resolutions、imageMin/imageMax、videoMax、audioMin/audioMax 决定可用参数。
+      responses:
+        "200":
+          description: 模型列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Model"
+  /generations/quote:
+    post:
+      operationId: getQuote
+      summary: 计算预估金额（不创建任务、不扣费）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuoteRequest"
+      responses:
+        "200":
+          description: 报价
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Quote"
+  /prompts/optimize:
+    post:
+      operationId: optimizePrompt
+      summary: 按目标模型优化提示词（同步，不扣费）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OptimizeRequest"
+      responses:
+        "200":
+          description: 优化结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  originalPrompt:
+                    type: string
+                  optimizedPrompt:
+                    type: string
+                  model:
+                    type: string
+  /videos:
+    post:
+      operationId: createTask
+      summary: 提交生成任务（付费，异步）
+      description: 生成视频、图片或音频。没有 mode 字段，生成方式由模型能力和是否传 images / videos / audios 决定。只传模型支持的参数。
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: 一次新创作一个 UUID；重试同一次创作时复用。
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskRequest"
+      responses:
+        "202":
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  taskId:
+                    type: string
+                  status:
+                    type: string
+                  requestId:
+                    type: string
+    get:
+      operationId: listTasks
+      summary: 分页列出当前 API Key 创建的任务
+      parameters:
+        - name: current
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: 分页结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  records:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Task"
+                  total:
+                    type: integer
+                  size:
+                    type: integer
+                  current:
+                    type: integer
+                  pages:
+                    type: integer
+  /videos/{taskId}:
+    get:
+      operationId: getTask
+      summary: 查询任务状态
+      description: status 为 PROCESSING / SUCCESS / FAILED。videoUrl 只是文件名，下载请用 getContent。
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 任务
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+  /videos/by-request/{requestId}:
+    get:
+      operationId: getTaskByRequest
+      summary: 用提交时的 Idempotency-Key 查询任务
+      description: 提交响应丢失时使用。404 表示当前未查到任务。
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 任务
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+  /videos/{taskId}/content:
+    get:
+      operationId: getContent
+      summary: 下载产物
+      description: 云端产物返回 302 重定向到短期签名下载链接（Location 头）；过期返回 410 ARTIFACT_EXPIRED。
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 产物文件
+        "302":
+          description: 重定向到签名下载链接
+  /account/balance:
+    get:
+      operationId: getBalance
+      summary: 查询账号余额（人民币）
+      responses:
+        "200":
+          description: 余额
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available:
+                    type: number
+                  frozen:
+                    type: number
+                  total:
+                    type: number
+                  currency:
+                    type: string
+  /account/key-budget:
+    get:
+      operationId: getKeyBudget
+      summary: 查询当前 API Key 的月度预算
+      responses:
+        "200":
+          description: 预算
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  limit:
+                    type: number
+                    nullable: true
+                  consumed:
+                    type: number
+                  reserved:
+                    type: number
+                  remaining:
+                    type: number
+                    nullable: true
+                  period:
+                    type: string
+                  resetAt:
+                    type: string
+                  currency:
+                    type: string
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "Authorization: Bearer sk-..."
+  schemas:
+    Model:
+      type: object
+      properties:
+        model:
+          type: string
+          description: 请求使用的模型标识
+        label:
+          type: string
+          description: 显示名称，不能当作请求 ID
+        provider:
+          type: string
+        outputType:
+          type: string
+          enum: [VIDEO, IMAGE, AUDIO]
+        open:
+          type: boolean
+        needImages:
+          type: boolean
+        imageMin:
+          type: integer
+        imageMax:
+          type: integer
+        videoMin:
+          type: integer
+        videoMax:
+          type: integer
+        audioMin:
+          type: integer
+        audioMax:
+          type: integer
+        needImageOrVideo:
+          type: boolean
+        imageInputMode:
+          type: string
+        promptOptional:
+          type: boolean
+        videoProcessing:
+          type: boolean
+        durationAdjustable:
+          type: boolean
+        durations:
+          type: array
+          items:
+            type: integer
+        ratios:
+          type: array
+          items:
+            type: string
+        megapixels:
+          type: array
+          items:
+            type: number
+        resolutions:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              megapixels:
+                type: number
+                nullable: true
+              upscaled:
+                type: boolean
+        defaultResolution:
+          type: string
+          nullable: true
+    QuoteRequest:
+      type: object
+      required: [model]
+      properties:
+        model:
+          type: string
+        duration:
+          type: integer
+        ratio:
+          type: string
+        resolution:
+          type: string
+          enum: ["480p", "720p", "1080p", "2k", "4k"]
+        megapixels:
+          type: number
+    Quote:
+      type: object
+      properties:
+        model:
+          type: string
+        outputType:
+          type: string
+        amount:
+          type: number
+          description: 本次预估总额，展示以它为准
+        unitPrice:
+          type: number
+        currency:
+          type: string
+        billingType:
+          type: string
+          description: PER_SECOND 按秒，FLAT 按次
+        billingQuantity:
+          type: number
+        duration:
+          type: integer
+          nullable: true
+        resolution:
+          type: string
+          nullable: true
+    OptimizeRequest:
+      type: object
+      required: [prompt, model]
+      properties:
+        prompt:
+          type: string
+          maxLength: 20000
+        model:
+          type: string
+        imageCount:
+          type: integer
+          minimum: 0
+          maximum: 20
+        videoCount:
+          type: integer
+          minimum: 0
+          maximum: 20
+        audioCount:
+          type: integer
+          minimum: 0
+          maximum: 20
+        duration:
+          type: integer
+          minimum: 1
+          maximum: 600
+        ratio:
+          type: string
+    CreateTaskRequest:
+      type: object
+      required: [model]
+      properties:
+        model:
+          type: string
+          description: listModels 返回的 model 字段
+        prompt:
+          type: string
+          maxLength: 20000
+          description: 提示词；TTS 为要朗读的原文；部分模型可省略
+        images:
+          type: array
+          description: 图片 assetId 或 HTTP(S) URL，按顺序使用（首尾帧模型：第 1 张首帧、第 2 张尾帧）
+          items:
+            type: string
+        videos:
+          type: array
+          description: 参考视频 URL
+          items:
+            type: string
+        audios:
+          type: array
+          description: 参考音频 URL
+          items:
+            type: string
+        duration:
+          type: integer
+          description: 秒，必须是模型 durations 中的值；图片、TTS、时长不可调的模型省略
+        ratio:
+          type: string
+          description: 如 16:9、9:16、1:1，必须在模型 ratios 内
+        resolution:
+          type: string
+          enum: ["480p", "720p", "1080p", "2k", "4k"]
+          description: 必须在模型 resolutions 内
+        megapixels:
+          type: number
+          description: 一般省略
+    Task:
+      type: object
+      properties:
+        taskId:
+          type: string
+        status:
+          type: string
+          enum: [PROCESSING, SUCCESS, FAILED]
+        model:
+          type: string
+        outputType:
+          type: string
+        duration:
+          type: integer
+          nullable: true
+        ratio:
+          type: string
+          nullable: true
+        costAmount:
+          type: number
+          nullable: true
+        videoUrl:
+          type: string
+          nullable: true
+          description: 产物文件名，不是可访问地址
+        artifactExpired:
+          type: boolean
+        errorCode:
+          type: string
+          nullable: true
+        errorMsg:
+          type: string
+          nullable: true
+        processingState:
+          type: string
+          nullable: true
+        processingMessage:
+          type: string
+          nullable: true

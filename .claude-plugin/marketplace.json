@@ -1,0 +1,12 @@
+{
+  "name": "ascent-mcp",
+  "owner": { "name": "junsondt" },
+  "plugins": [
+    {
+      "name": "ascent-mcp",
+      "source": "./",
+      "description": "Ascent 图片 / 视频 / 音频生成：MCP 工具 + 使用规范 Skill",
+      "version": "0.1.0"
+    }
+  ]
+}

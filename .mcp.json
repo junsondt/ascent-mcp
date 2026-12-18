@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ascent": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/ascent-mcp.mjs"],
+      "env": {
+        "ASCENT_API_KEY": "${ASCENT_API_KEY}"
+      }
+    }
+  }
+}
